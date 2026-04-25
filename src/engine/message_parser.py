@@ -25,6 +25,7 @@ from src.models.messages.satanic_zone import SatanicZoneMessage
 
 from src.consts import events as consts
 from src.engine.backend import PROTOCOL_SIGNATURES
+from src.utils.packet_discovery import record_packet_observation
 
 
 _continuos_packets: dict[str, list[str]] = {}
@@ -157,7 +158,7 @@ class MessageParser:
             return None
 
     @staticmethod
-    def message_to_event(msg_list: list):
+    def message_to_event(msg_list: list, src: str | None = None, dst: str | None = None):
         logger = logging.getLogger(LOGGING_NAME)
         try:
             if msg_list is None:
@@ -166,6 +167,17 @@ class MessageParser:
             for msg_dict in MessageParser._iter_message_dicts(msg_list):
                 try:
                     event_name = MessageParser.identify_event(msg_dict)
+                    record_packet_observation(
+                        msg_dict,
+                        src=src,
+                        dst=dst,
+                        event_name=event_name,
+                        reason=(
+                            "classified_payload"
+                            if event_name is not None
+                            else "unclassified_payload"
+                        ),
+                    )
                     if event_name is None:
                         continue
                     if event_name == consts.EvNameUpdateGold:
@@ -278,7 +290,11 @@ class MessageParser:
 
             if result_messages is None or not result_messages:
                 return None
-            return MessageParser.message_to_event(result_messages)
+            return MessageParser.message_to_event(
+                result_messages,
+                src=packet_src,
+                dst=str(packet[IP].dst),
+            )
         except Exception as e:
             logger.error(f"Error converting packet to event: {e}")
             return None
